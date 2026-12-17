@@ -1916,6 +1916,21 @@ body.ltr .perm-toggle.enabled .perm-switch::after {
 
 .response-text { font-size: 14px; line-height: 1.6; }
 
+
+/* Mobile-friendly task detail: preserve readable Arabic words and a full-width heading. */
+.todo-detail-responsive-header { min-width:0; flex-wrap:wrap; }
+.todo-detail-responsive-header > div:nth-child(2) { flex:1 1 280px !important; min-width:min(100%, 220px) !important; }
+.todo-detail-responsive-header h2,
+.todo-detail-responsive-header p { overflow-wrap:break-word; word-break:normal; hyphens:none; max-width:100%; }
+.todo-detail-responsive-header > div:last-child { max-width:100%; }
+@media (max-width:600px) {
+  .todo-detail-responsive-header { display:grid !important; grid-template-columns:36px minmax(0,1fr); column-gap:10px !important; row-gap:12px !important; align-items:start !important; }
+  .todo-detail-responsive-header > div:first-child { grid-column:1; grid-row:1; }
+  .todo-detail-responsive-header > div:nth-child(2) { grid-column:2; grid-row:1; min-width:0 !important; width:100%; }
+  .todo-detail-responsive-header > div:last-child { grid-column:1 / -1; grid-row:2; justify-content:flex-start; width:100%; }
+  .todo-detail-responsive-header h2 { font-size:clamp(18px,5vw,24px) !important; line-height:1.65; white-space:normal; }
+  .todo-detail-responsive-header p { text-align:start; line-height:1.85 !important; }
+}
 </style>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#ff6b35">
@@ -13939,7 +13954,7 @@ async function showTodoDetailPage(todoId) {
   content.innerHTML = `
     <div class="section-card" style="margin-bottom:20px">
       <!-- Header with title, status checkbox, and action buttons -->
-      <div style="display:flex;align-items:flex-start;gap:14px;margin-bottom:16px">
+      <div class="todo-detail-responsive-header" style="display:flex;align-items:flex-start;gap:14px;margin-bottom:16px">
         ${currentProfile?.is_super_admin === true
           ? `<div onclick="toggleTodo('${todo.id}', ${!todo.completed}).then(() => showTodoDetailPage('${todo.id}'))"
           style="width:32px;height:32px;border:2.5px solid ${todo.completed ? '#10b981' : '#d1d5db'};border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;background:${todo.completed ? '#10b981' : 'transparent'};color:white;font-size:18px;flex-shrink:0;transition:all 0.2s"
