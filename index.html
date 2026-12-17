@@ -13931,7 +13931,7 @@ async function showTodoDetailPage(todoId) {
     if (fileError) throw fileError;
     commentFileAttachments = (fileComments || []).flatMap(comment =>
       (Array.isArray(comment.attachments) ? comment.attachments : [])
-        .filter(file => file && typeof file.url === 'string' && /^https?:\\/\\//i.test(file.url))
+        .filter(file => file && typeof file.url === 'string' && (file.url.startsWith('https://') || file.url.startsWith('http://')))
         .map(file => ({ ...file, _fromComment: true }))
     );
   } catch (error) { console.warn('Could not load task comment attachments:', error); }
