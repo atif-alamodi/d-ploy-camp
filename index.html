@@ -7668,14 +7668,17 @@ async function renderTodos(container) {
   if (todos && todos.length > 0) {
     try {
       const { data: cmts } = await sb.from('todo_comments')
-        .select('todo_id')
+        .select('todo_id, attachments')
         .in('todo_id', todos.map(t => t.id));
       const countMap = {};
+      const commentFileCountMap = {};
       (cmts || []).forEach(c => {
         countMap[c.todo_id] = (countMap[c.todo_id] || 0) + 1;
+        commentFileCountMap[c.todo_id] = (commentFileCountMap[c.todo_id] || 0) + (Array.isArray(c.attachments) ? c.attachments.length : 0);
       });
       todos.forEach(td => {
         td._commentCount = countMap[td.id] || 0;
+        td._commentFileCount = commentFileCountMap[td.id] || 0;
       });
     } catch(e) {}
   }
@@ -7841,6 +7844,7 @@ function renderTodoCard(td, assignees) {
   }
   
   const attachments = td.attachments || [];
+  const attachmentCount = attachments.length + (td._commentFileCount || 0);
   const commentCount = td._commentCount || 0;
   const progress = td.progress || 0;
   const canDeleteTodo = (td.created_by === currentUser?.id) || currentProfile?.is_super_admin;
@@ -7885,8 +7889,8 @@ function renderTodoCard(td, assignees) {
           </span>
           
           <!-- 3. Attachment -->
-          <span style="background:${attachments.length > 0 ? '#f0fdf4' : '#f9fafb'};color:${attachments.length > 0 ? '#15803d' : '#9ca3af'};padding:1px 7px;border-radius:8px;font-size:10px;font-weight:600;flex-shrink:0;${attachments.length === 0 ? 'opacity:0.5' : ''}" title="${attachments.length > 0 ? attachments.length + ' مرفق' : 'لا توجد مرفقات'}">
-            📎 ${attachments.length || 0}
+          <span style="background:${attachmentCount > 0 ? '#f0fdf4' : '#f9fafb'};color:${attachmentCount > 0 ? '#15803d' : '#9ca3af'};padding:1px 7px;border-radius:8px;font-size:10px;font-weight:600;flex-shrink:0;${attachmentCount === 0 ? 'opacity:0.5' : ''}" title="${attachmentCount > 0 ? attachmentCount + ' مرفق' : 'لا توجد مرفقات'}">
+            📎 ${attachmentCount || 0}
           </span>
           
           <!-- 4. Layer (only when set) -->
@@ -13917,7 +13921,23 @@ async function showTodoDetailPage(todoId) {
     📁 ${escapeHTML(activeProject?.name || '')} › 📋 ${escapeHTML(list?.title || 'قائمة')} › 📌 ${escapeHTML(todo.title)}
   `;
   
-  const attachments = todo.attachments || [];
+  // Merge attachments published as task comments into the visible task files panel.
+  // These files belong to the comment, not the editable todos.attachments column.
+  let commentFileAttachments = [];
+  try {
+    const { data: fileComments, error: fileError } = await sb.from('todo_comments')
+      .select('attachments')
+      .eq('todo_id', todo.id);
+    if (fileError) throw fileError;
+    commentFileAttachments = (fileComments || []).flatMap(comment =>
+      (Array.isArray(comment.attachments) ? comment.attachments : [])
+        .filter(file => file && typeof file.url === 'string' && /^https?:\\/\\//i.test(file.url))
+        .map(file => ({ ...file, _fromComment: true }))
+    );
+  } catch (error) { console.warn('Could not load task comment attachments:', error); }
+  const directAttachments = Array.isArray(todo.attachments) ? todo.attachments : [];
+  const existingAttachmentUrls = new Set(directAttachments.map(file => file.url).filter(Boolean));
+  const attachments = [...directAttachments, ...commentFileAttachments.filter(file => !existingAttachmentUrls.has(file.url))];
   const priorityLabels = { low: '🟢 منخفضة', normal: '🔵 عادية', high: '🟡 عالية', urgent: '🔴 عاجلة' };
   const priorityColors = { 
     low: { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
@@ -14164,7 +14184,7 @@ async function showTodoDetailPage(todoId) {
                 ${getFileIcon(a.type, a.name)} ${escapeHTML(a.name || 'ملف')}
               </a>
               <span style="font-size:10px;color:#9ca3af">${a.size ? Math.round(a.size/1024) + 'KB' : ''}</span>
-              <button onclick="removeTodoAttachment('${todo.id}', ${idx})" style="background:transparent;border:none;color:#ef4444;cursor:pointer;font-size:14px" title="حذف">✕</button>
+              ${!a._fromComment && isEditMode ? `<button onclick="removeTodoAttachment('${todo.id}', ${idx})" style="background:transparent;border:none;color:#ef4444;cursor:pointer;font-size:14px" title="حذف">✕</button>` : ''}
             </div>
           `).join('')}
         </div>
