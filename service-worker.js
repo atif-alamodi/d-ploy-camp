@@ -1,7 +1,18 @@
+function safeNotificationDestination(raw) {
+  const base = self.registration.scope;
+  try {
+    const requested = String(raw || '');
+    const url = new URL(requested.startsWith('/?') ? './' + requested.slice(1) : requested, base);
+    const scope = new URL(base);
+    if (url.origin === scope.origin && url.pathname.startsWith(scope.pathname)) return url.href;
+    if (url.origin === 'https://liwpqggtvstqwxobhsfs.supabase.co' && url.pathname === '/functions/v1/notification-redirect') return url.href;
+  } catch (_) {}
+  return base;
+}
 // D-Ploy Camp Service Worker
 // Provides: offline shell, push notifications, click-to-focus
 
-const CACHE_NAME = 'dploy-camp-v2';
+const CACHE_NAME = 'dploy-camp-v3';
 const SCOPE = self.registration.scope;
 
 // Files to cache for offline use
@@ -9,7 +20,7 @@ const PRECACHE_URLS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './favicon.ico'
+  './icon-192.png', './icon-512.png'
 ];
 
 // ============================================
@@ -33,7 +44,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     Promise.all([
       caches.keys().then(keys => Promise.all(
-        keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+        keys.filter(k => k.startsWith('dploy-camp-') && k !== CACHE_NAME).map(k => caches.delete(k))
       )),
       self.clients.claim()
     ])
@@ -51,13 +62,14 @@ self.addEventListener('fetch', (event) => {
 
   // Skip cross-origin (Supabase, CDN, Google Fonts) - let them go straight to network
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(new URL(SCOPE).pathname) || url.search || req.headers.has('authorization')) return;
 
   // Skip Supabase realtime endpoints
   if (url.pathname.includes('/realtime') || url.pathname.includes('/auth/')) return;
 
   // Network-first for HTML (always try fresh)
   if (req.mode === 'navigate' || req.headers.get('accept')?.includes('text/html')) {
+    if (url.pathname !== new URL(SCOPE).pathname && url.pathname !== new URL('index.html',SCOPE).pathname) return;
     event.respondWith(
       fetch(req)
         .then(resp => {
@@ -73,7 +85,9 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for assets (fonts, icons, etc.)
+  // Cache only known public application-shell assets.
+  if (!PRECACHE_URLS.some(path => new URL(path,SCOPE).pathname === url.pathname)) return;
+  // Cache-first for assets
   event.respondWith(
     caches.match(req).then(cached => {
       if (cached) return cached;
@@ -111,22 +125,20 @@ self.addEventListener('push', function(event) {
 // ============================================
 self.addEventListener('notificationclick', function(event) {
   event.notification.close();
-  var url = (event.notification.data && event.notification.data.url)
-    ? event.notification.data.url
-    : 'https://atif-alamodi.github.io/d-ploy-camp/';
+  var url = safeNotificationDestination(event.notification.data?.url);
   var notifData = event.notification.data || {};
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(wins) {
       // Notify all open tabs so they can mark the notification as read.
       // Post both the new type and the legacy type the in-page handler listens for.
-      wins.forEach(function(w) {
+      wins.filter(w=>w.url.startsWith(SCOPE)).forEach(function(w) {
         w.postMessage({ type: 'notification-clicked', url: url, data: notifData });
         w.postMessage({ type: 'notification-click', url: url, data: notifData });
       });
       // Navigate an existing tab or open a new one
       for (var i = 0; i < wins.length; i++) {
         var w = wins[i];
-        if (w.url.indexOf('d-ploy-camp') !== -1 && 'focus' in w) {
+        if (w.url.startsWith(SCOPE) && 'focus' in w) {
           w.navigate(url);
           return w.focus();
         }
