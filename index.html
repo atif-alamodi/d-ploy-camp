@@ -10,18 +10,18 @@
 <!-- ============================================ -->
 <meta http-equiv="Content-Security-Policy" content="
   default-src 'self';
-  script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://liwpqggtvstqwxobhsfs.supabase.co;
+  script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.sheetjs.com https://liwpqggtvstqwxobhsfs.supabase.co;
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
   font-src 'self' https://fonts.gstatic.com data:;
   img-src 'self' data: blob: https: ;
-  connect-src 'self' https://liwpqggtvstqwxobhsfs.supabase.co wss://liwpqggtvstqwxobhsfs.supabase.co https://api.resend.com;
+  connect-src 'self' https://liwpqggtvstqwxobhsfs.supabase.co wss://liwpqggtvstqwxobhsfs.supabase.co;
   frame-ancestors 'none';
   base-uri 'self';
   form-action 'self';
   object-src 'none';
   upgrade-insecure-requests;
 ">
-<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="referrer" content="no-referrer">
 <meta http-equiv="X-Content-Type-Options" content="nosniff">
 <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=(), payment=()">
 <meta name="theme-color" content="#ff6b35">
@@ -34,8 +34,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=Outfit:wght@400;600;700;800;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <style>
 :root {
   --bg: #faf6f1;
@@ -4516,9 +4516,26 @@ function openModal(id) {
 
 function escapeHTML(s) {
   if (!s) return '';
-  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+// Validate destinations and encode data passed into inline handler attributes.
+function safeExternalURL(value) {
+  try {
+    const url = new URL(String(value || ''), location.href);
+    return url.protocol === 'https:' ? url.href : '#';
+  } catch (_) { return '#'; }
+}
+function safeNotificationURL(value) {
+  try {
+    const raw = String(value || '');
+    const url = new URL(raw.startsWith('/?') ? './' + raw.slice(1) : raw, location.href);
+    if (url.origin === location.origin && url.pathname.startsWith('/d-ploy-camp/')) return url.href;
+    if (url.origin === 'https://liwpqggtvstqwxobhsfs.supabase.co' && url.pathname === '/functions/v1/notification-redirect') return url.href;
+  } catch (_) {}
+  return '#';
+}
+function jsAttrArg(value) { return escapeHTML(JSON.stringify(String(value ?? ''))); }
 function timeAgo(dateStr) {
   const date = new Date(dateStr);
   const sec = Math.floor((Date.now() - date) / 1000);
@@ -4960,7 +4977,7 @@ async function recoverMyInviteLink(btn) {
             <div style="font-size:30px;margin-bottom:6px">✅</div>
             <div style="font-weight:700;margin-bottom:6px;font-size:14px">لديك حساب بالفعل!</div>
             <div style="font-size:12px;margin-bottom:12px;color:#065f46">سجّل دخولك أدناه، أو اضغط الزر لإنشاء كلمة مرور جديدة:</div>
-            <button onclick="sendResetForInvitedUser('${escapeHTML(email)}', this)" 
+            <button onclick="sendResetForInvitedUser(${jsAttrArg(email)}, this)" 
               style="width:100%;background:linear-gradient(135deg,#ff6b35,#f7468a);color:white;border:none;padding:10px 24px;border-radius:50px;font-weight:700;font-size:13px;cursor:pointer">
               🔑 إرسال رابط كلمة مرور جديدة
             </button>
@@ -5097,7 +5114,7 @@ async function resendInviteForMe() {
       // Also offer instant access via the URL (in case email is delayed)
       setTimeout(() => {
         if (data.invite_url && confirm('✅ تم إرسال رابط الدعوة إلى بريدك!\n\nهل تريد فتح صفحة التفعيل الآن مباشرة بدون انتظار الإيميل؟\n\nاضغط موافق للفتح الفوري.')) {
-          window.location.href = data.invite_url;
+          const destination = safeNotificationURL(data.invite_url); if (destination !== '#') window.location.href = destination;
         }
       }, 1500);
       return;
@@ -5685,7 +5702,7 @@ async function loadHome() {
       const box = document.getElementById(`reactions-project-${p.id}`);
       if (box) box.innerHTML = renderReactionsRow('project', p.id, reactionsByProj[p.id] || []);
     });
-  } catch(e) { if(window.DPLOY_DEBUG) console.log('Load project reactions:', e); }
+  } catch(e) { if(false) console.log('Load project reactions:', e); }
   
   // Load active platform members
   await loadPlatformMembers();
@@ -6355,7 +6372,7 @@ async function applyProjectToolSettings() {
         card.style.display = enabled ? '' : 'none';
       }
     });
-  } catch(e) { if(window.DPLOY_DEBUG) console.log('Apply tool settings:', e); }
+  } catch(e) { if(false) console.log('Apply tool settings:', e); }
 }
 
 // ============================================
@@ -6722,7 +6739,7 @@ async function handleNotifClick(id) {
   } catch(e) {}
   // Reactions have no destination; mentions/comments/todos open their link if present
   if (n.link && n.type !== 'reaction') {
-    window.open(n.link, '_blank');
+    const destination = safeNotificationURL(n.link); if (destination !== '#') window.open(destination, '_blank', 'noopener,noreferrer');
   }
   try { await loadNotifications(); } catch(e) {}
   try { await updateNotificationBadge(); } catch(e) {}
@@ -7760,7 +7777,7 @@ async function renderTodos(container) {
         const box = document.getElementById(`reactions-todo-${td.id}`);
         if (box) box.innerHTML = renderReactionsRow('todo', td.id, reactionsByTodo[td.id] || []);
       });
-    } catch(e) { if(window.DPLOY_DEBUG) console.log('Load todo reactions:', e); }
+    } catch(e) { if(false) console.log('Load todo reactions:', e); }
     
     // Comment counts are now fetched before rendering, included in each card's slot
   }
@@ -9064,7 +9081,7 @@ async function renderMessages(container) {
       
       return `
       <div class="message-card" data-msg-id="${m.id}" style="position:relative;border-${currentLang === 'ar' ? 'right' : 'left'}:4px solid ${cat.color};background:white;padding:16px;border-radius:14px;margin-bottom:14px;box-shadow:0 1px 4px rgba(0,0,0,0.05)">
-        ${m.cover_image ? `<img src="${escapeHTML(m.cover_image)}" alt="" style="width:100%;max-height:240px;object-fit:cover;border-radius:10px;margin-bottom:14px;cursor:pointer" onclick="window.open('${escapeHTML(m.cover_image)}','_blank')">` : ''}
+        ${m.cover_image ? `<img src="${escapeHTML(safeExternalURL(m.cover_image))}" alt="" style="width:100%;max-height:240px;object-fit:cover;border-radius:10px;margin-bottom:14px;cursor:pointer" onclick="window.open(this.src,'_blank','noopener,noreferrer')">` : ''}
         
         <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:10px">
           <div style="width:40px;height:40px;background:linear-gradient(135deg,#ff6b35,#f7468a);color:white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;flex-shrink:0">${initials(m.author?.full_name || '?')}</div>
@@ -9095,7 +9112,7 @@ async function renderMessages(container) {
         ${(m.attachments && m.attachments.length > 0) ? `
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px">
           ${m.attachments.map(a => `
-            <a href="${escapeHTML(a.url)}" target="_blank" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;color:#15803d;text-decoration:none;font-size:13px;font-weight:600">
+            <a href="${escapeHTML(safeExternalURL(a.url))}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;color:#15803d;text-decoration:none;font-size:13px;font-weight:600">
               ${getFileIcon(a.type, a.name)} ${escapeHTML(a.name || 'ملف')}
               ${a.size ? `<span style="font-size:10px;color:#9ca3af">${Math.round(a.size/1024)}KB</span>` : ''}
             </a>
@@ -9204,7 +9221,7 @@ async function loadMessageComments(messageId) {
             ${(c.attachments && c.attachments.length > 0) ? `
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">
               ${c.attachments.map(a => `
-                <a href="${escapeHTML(a.url)}" target="_blank" style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;color:#15803d;text-decoration:none;font-size:11px;font-weight:600">
+                <a href="${escapeHTML(safeExternalURL(a.url))}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:5px 9px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;color:#15803d;text-decoration:none;font-size:11px;font-weight:600">
                   ${getFileIcon(a.type, a.name)} ${escapeHTML(a.name || 'ملف')}
                 </a>
               `).join('')}
@@ -9247,7 +9264,7 @@ async function loadMessageComments(messageId) {
         const box = document.getElementById(`reactions-message_comment-${c.id}`);
         if (box) box.innerHTML = renderReactionsRow('message_comment', c.id, reactionsByComment[c.id] || []);
       });
-    } catch(e) { if(window.DPLOY_DEBUG) console.log('Load msg comment reactions:', e); }
+    } catch(e) { if(false) console.log('Load msg comment reactions:', e); }
   }, 100);
 }
 
@@ -9910,7 +9927,7 @@ async function renderFiles(container) {
               <div class="todo-title">
                 ${selectMode
                   ? `<span style="color:#1f2937;word-break:break-all">${escapeHTML(f.file_name)}</span>`
-                  : `<a href="${escapeHTML(f.file_path)}" target="_blank" style="color:var(--primary);text-decoration:none;word-break:break-all">${escapeHTML(f.file_name)}</a>`}
+                  : `<a href="${escapeHTML(safeExternalURL(f.file_path))}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:none;word-break:break-all">${escapeHTML(f.file_name)}</a>`}
               </div>
               <div class="todo-meta">
                 ${escapeHTML(f.uploader?.full_name || '')} • ${timeAgo(f.created_at)}
@@ -9920,7 +9937,7 @@ async function renderFiles(container) {
             ${selectMode ? '' : `
             <div style="display:flex;gap:4px;flex-shrink:0">
               <button class="btn btn-ghost" style="padding:6px 8px" onclick="shareItem('file','${activeProject.id}','${f.id}', \`${sName}\`)" title="${t('shareFile')}">🔗</button>
-              <a href="${escapeHTML(f.file_path)}" download="${escapeHTML(f.file_name)}" target="_blank" class="btn btn-ghost" style="padding:6px 8px" title="${currentLang === 'ar' ? 'تحميل' : 'Download'}">⬇️</a>
+              <a href="${escapeHTML(safeExternalURL(f.file_path))}" download="${escapeHTML(f.file_name)}" target="_blank" rel="noopener noreferrer" class="btn btn-ghost" style="padding:6px 8px" title="${currentLang === 'ar' ? 'تحميل' : 'Download'}">⬇️</a>
               <button class="btn btn-ghost" style="padding:6px 8px" onclick="deleteFile('${f.id}','${escapeHTML(f.storage_path || '')}')">🗑️</button>
             </div>`}
           </div>
@@ -10216,7 +10233,7 @@ async function renderMembers(container) {
             <div style="margin-top:6px; display:flex; gap:6px; flex-wrap:wrap">${badges}</div>
           </div>
           <div style="display:flex; gap:6px; align-items:center">
-            ${canManageThis ? `<button class="btn btn-secondary" onclick='openManageMember(${JSON.stringify(m).replace(/'/g, "&apos;")})'>⚙️ ${t('manageMember')}</button>` : ''}
+            ${canManageThis ? `<button class="btn btn-secondary" onclick='openManageMember(${escapeHTML(JSON.stringify(m))})'>⚙️ ${t('manageMember')}</button>` : ''}
             ${canDelete ? `<button class="btn btn-danger" onclick="removeProjectMember('${m.id}', '${escapeHTML(m.profile?.full_name || m.profile?.email || '')}')" title="${currentLang === 'ar' ? 'حذف العضو من المشروع' : 'Remove from project'}" style="padding:8px 12px; font-size:16px">🗑️</button>` : ''}
           </div>
         </div>
@@ -10235,7 +10252,7 @@ async function renderMembers(container) {
               <div class="todo-title">${escapeHTML(i.email)}</div>
               <div class="todo-meta">${currentLang === 'ar' ? 'انشئت' : 'sent'} ${timeAgo(i.created_at)}</div>
             </div>
-            <button class="btn btn-ghost" onclick="copyInviteLink('${i.token}')">📋 ${t('copyLink')}</button>
+            <button class="btn btn-ghost" onclick="copyInviteLink(${jsAttrArg(i.token)})">📋 ${t('copyLink')}</button>
             ${canInvite ? `<button class="btn btn-ghost" onclick="cancelInvite('${i.id}')">🗑️</button>` : ''}
           </div>
         `).join('')}
@@ -10504,13 +10521,14 @@ function handleExcelFile(event) {
   const file = event.target.files[0];
   if (!file) return;
   const statusEl = document.getElementById('excelStatus');
+  if (file.size > 5 * 1024 * 1024) { statusEl.textContent = 'الحد الأقصى للملف 5 MB'; return; }
   statusEl.innerHTML = `<div class="spinner" style="margin:10px auto; width:24px; height:24px"></div>`;
 
   const reader = new FileReader();
   reader.onload = (e) => {
     try {
       const data = new Uint8Array(e.target.result);
-      const workbook = XLSX.read(data, { type: 'array' });
+      const workbook = XLSX.read(data, { type: 'array', sheetRows: 10001 });
       const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
       const rows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: '' });
 
@@ -10751,7 +10769,7 @@ function showInviteResults(results) {
       statusClass = 'status-success';
       // Even on success, show copy link button as fallback
       if (r.link) {
-        extra = `<button class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="navigator.clipboard.writeText('${r.link}').then(()=>toast('📋 تم نسخ الرابط'))" title="نسخ الرابط احتياطياً">📋</button>`;
+        extra = `<button class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="navigator.clipboard.writeText(${jsAttrArg(r.link)}).then(()=>toast('📋 تم نسخ الرابط'))" title="نسخ الرابط احتياطياً">📋</button>`;
       }
     }
     else if (r.status === 'already_member') { 
@@ -10774,7 +10792,7 @@ function showInviteResults(results) {
       }
       // Even on failure, offer the link so admin can share manually
       if (r.link) {
-        extra = `<button class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="navigator.clipboard.writeText('${r.link}').then(()=>toast('📋 تم نسخ الرابط'))" title="نسخ رابط الدعوة لإرساله يدوياً">📋 نسخ الرابط</button>`;
+        extra = `<button class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="navigator.clipboard.writeText(${jsAttrArg(r.link)}).then(()=>toast('📋 تم نسخ الرابط'))" title="نسخ رابط الدعوة لإرساله يدوياً">📋 نسخ الرابط</button>`;
       }
     }
     
@@ -11569,10 +11587,10 @@ async function openManageTeam(teamId, teamName, leaderName) {
             </div>
           </div>
           <div style="display:flex;gap:4px">
-            <button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" onclick="toggleGlobalMute('${m.user_id}', ${!m.profile?.is_muted}, '${escapeHTML(m.profile?.full_name || m.profile?.email)}')">
+            <button class="btn btn-secondary" style="padding:4px 8px;font-size:11px" onclick="toggleGlobalMute('${m.user_id}', ${!m.profile?.is_muted}, ${jsAttrArg(m.profile?.full_name || m.profile?.email)})">
               ${m.profile?.is_muted ? '🔊' : '🔇'}
             </button>
-            <button class="btn btn-danger" style="padding:4px 8px;font-size:11px" onclick="removeFromTeam('${teamId}', '${m.user_id}', '${escapeHTML(m.profile?.full_name || '')}')">
+            <button class="btn btn-danger" style="padding:4px 8px;font-size:11px" onclick="removeFromTeam('${teamId}', '${m.user_id}', ${jsAttrArg(m.profile?.full_name || '')})">
               ❌
             </button>
           </div>
@@ -12161,7 +12179,7 @@ async function sendAdminInvites() {
               <span style="font-size:16px">${r.ok ? '✅' : '❌'}</span>
               <span style="flex:1; font-family:monospace;direction:ltr;text-align:right">${escapeHTML(r.email)}</span>
               <span style="color:${r.ok ? '#065f46' : '#991b1b'};font-size:11px">${r.ok ? 'أُرسل' : escapeHTML(r.error || 'فشل')}</span>
-              ${r.link ? `<button class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="navigator.clipboard.writeText('${r.link}').then(()=>toast('📋 تم نسخ الرابط'))">📋 نسخ الرابط</button>` : ''}
+              ${r.link ? `<button class="btn btn-ghost" style="padding:4px 8px;font-size:11px" onclick="navigator.clipboard.writeText(${jsAttrArg(r.link)}).then(()=>toast('📋 تم نسخ الرابط'))">📋 نسخ الرابط</button>` : ''}
             </div>
           `).join('')}
         </div>
@@ -12544,7 +12562,7 @@ function renderTodoAttachments(todoId, attachments) {
   box.innerHTML = attachments.map((a, i) => `
     <div style="display:flex;align-items:center;gap:6px;padding:6px 10px;background:var(--bg-elevated);border-radius:8px;font-size:12px;border:1px solid var(--border)">
       <span>${getFileIcon(a.type, a.name)}</span>
-      <a href="${escapeHTML(a.url)}" target="_blank" style="color:var(--primary);text-decoration:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(a.name)}</a>
+      <a href="${escapeHTML(safeExternalURL(a.url))}" target="_blank" rel="noopener noreferrer" style="color:var(--primary);text-decoration:none;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHTML(a.name)}</a>
       <button onclick="deleteTodoAttachment('${todoId}',${i})" style="background:none;border:none;cursor:pointer;color:var(--text-muted);font-size:14px;padding:0 2px">×</button>
     </div>
   `).join('');
@@ -13232,7 +13250,7 @@ async function renderCampfire(container) {
   `;
   await loadCampfireMessages();
   subscribeCampfire();
-  try { subscribeMessages(); } catch(e) { if(window.DPLOY_DEBUG) console.log('Realtime messages:', e); }
+  try { subscribeMessages(); } catch(e) { if(false) console.log('Realtime messages:', e); }
 }
 
 async function loadCampfireMessages() {
@@ -13264,7 +13282,7 @@ async function loadCampfireMessages() {
       reactionsByMsg[r.message_id].push(r);
     });
     msgs.forEach(m => { m.reactions = reactionsByMsg[m.id] || []; });
-  } catch(e) { if(window.DPLOY_DEBUG) console.log('Load reactions:', e); }
+  } catch(e) { if(false) console.log('Load reactions:', e); }
 
   box.innerHTML = msgs.map(m => renderCampfireMsg(m)).join('');
   box.scrollTop = box.scrollHeight;
@@ -13286,11 +13304,11 @@ function renderCampfireMsg(m) {
     for (const a of attachments) {
       const isImage = (a.type || '').startsWith('image/') || /\.(jpg|jpeg|png|gif|webp)$/i.test(a.name || '');
       if (isImage) {
-        attHtml += `<img src="${escapeHTML(a.url)}" alt="${escapeHTML(a.name)}" 
+        attHtml += `<img src="${escapeHTML(safeExternalURL(a.url))}" alt="${escapeHTML(a.name)}" 
           style="max-width:280px;max-height:300px;border-radius:12px;cursor:pointer;display:block;object-fit:cover" 
-          onclick="window.open('${escapeHTML(a.url)}','_blank')">`;
+          onclick="window.open(this.src,'_blank','noopener,noreferrer')">`;
       } else {
-        attHtml += `<a href="${escapeHTML(a.url)}" target="_blank" 
+        attHtml += `<a href="${escapeHTML(safeExternalURL(a.url))}" target="_blank" rel="noopener noreferrer" 
           style="display:inline-flex;align-items:center;gap:8px;padding:8px 12px;background:rgba(255,255,255,0.85);border:1px solid #e5e7eb;border-radius:10px;text-decoration:none;color:#1f2937;font-size:12px;font-weight:600;max-width:280px">
           ${getFileIcon(a.type, a.name)} ${escapeHTML((a.name || 'ملف').substring(0, 28))}${(a.name || '').length > 28 ? '...' : ''}
         </a>`;
@@ -13342,7 +13360,7 @@ function renderReactionsRow(messageType, messageId, reactions) {
   if (!reactions || reactions.length === 0) return '';
   // reactions = [{emoji, count, has_my_reaction}, ...]
   return reactions.map(r => `
-    <button onclick="event.stopPropagation();toggleReaction('${messageType}','${messageId}','${r.emoji}')" 
+    <button onclick="event.stopPropagation();toggleReaction(${jsAttrArg(messageType)},${jsAttrArg(messageId)},${jsAttrArg(r.emoji)})" 
             class="reaction-pill ${r.has_my_reaction ? 'mine' : ''}"
             style="background:${r.has_my_reaction ? '#fed7aa' : '#f3f4f6'};border:1px solid ${r.has_my_reaction ? '#ff6b35' : '#e5e7eb'};border-radius:12px;padding:2px 8px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:3px"
             title="${escapeHTML((r.users || []).map(u => u.name || '').join(', '))}">
@@ -13428,7 +13446,7 @@ async function refreshReactionsForMessage(messageType, messageId) {
     if (container) {
       container.innerHTML = renderReactionsRow(messageType, messageId, data || []);
     }
-  } catch(e) { if(window.DPLOY_DEBUG) console.log('Refresh reactions:', e); }
+  } catch(e) { if(false) console.log('Refresh reactions:', e); }
 }
 
 // Helper to add CSS for hover reveal of reaction button
@@ -13740,7 +13758,7 @@ async function loadTodoComments(todoId) {
           const box = document.getElementById(`reactions-todo_comment-${c.id}`);
           if (box) box.innerHTML = renderReactionsRow('todo_comment', c.id, reactionsByComment[c.id] || []);
         });
-      } catch(e) { if(window.DPLOY_DEBUG) console.log('Load comment reactions:', e); }
+      } catch(e) { if(false) console.log('Load comment reactions:', e); }
     }, 100);
   }
   
@@ -13777,7 +13795,7 @@ function renderCommentHTML(c) {
   const attHTML = atts.length > 0 ? `
     <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px">
       ${atts.map(a => `
-        <a href="${escapeHTML(a.url)}" target="_blank" style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;background:white;border:1px solid var(--border);border-radius:6px;font-size:11px;text-decoration:none;color:var(--primary)">
+        <a href="${escapeHTML(safeExternalURL(a.url))}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;padding:4px 8px;background:white;border:1px solid var(--border);border-radius:6px;font-size:11px;text-decoration:none;color:var(--primary)">
           ${getFileIcon(a.type, a.name)} ${escapeHTML(a.name)}
         </a>
       `).join('')}
@@ -14180,7 +14198,7 @@ async function showTodoDetailPage(todoId) {
         <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
           ${attachments.map((a, idx) => `
             <div style="display:flex;align-items:center;gap:8px;padding:8px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px">
-              <a href="${escapeHTML(a.url)}" target="_blank" style="color:#15803d;text-decoration:none;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px">
+              <a href="${escapeHTML(safeExternalURL(a.url))}" target="_blank" rel="noopener noreferrer" style="color:#15803d;text-decoration:none;font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px">
                 ${getFileIcon(a.type, a.name)} ${escapeHTML(a.name || 'ملف')}
               </a>
               <span style="font-size:10px;color:#9ca3af">${a.size ? Math.round(a.size/1024) + 'KB' : ''}</span>
@@ -14652,7 +14670,7 @@ async function init() {
                   إذا تذكرت كلمة المرور، سجّل دخولك أدناه.<br>
                   أو اضغط الزر التالي لإرسال رابط لإنشاء كلمة مرور جديدة:
                 </div>
-                <button onclick="sendResetForInvitedUser('${escapeHTML(inviteInfo.email)}', this)" style="background:linear-gradient(135deg,#ff6b35,#f7468a);color:white;border:none;padding:12px 24px;border-radius:50px;font-weight:700;font-size:13px;cursor:pointer;width:100%">
+                <button onclick="sendResetForInvitedUser(${jsAttrArg(inviteInfo.email)}, this)" style="background:linear-gradient(135deg,#ff6b35,#f7468a);color:white;border:none;padding:12px 24px;border-radius:50px;font-weight:700;font-size:13px;cursor:pointer;width:100%">
                   🔑 إرسال رابط إنشاء كلمة مرور جديدة
                 </button>
               </div>
