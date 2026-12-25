@@ -1,3 +1,14 @@
+function safeNotificationDestination(raw) {
+  const base = self.registration.scope;
+  try {
+    const requested = String(raw || '');
+    const url = new URL(requested.startsWith('/?') ? './' + requested.slice(1) : requested, base);
+    const scope = new URL(base);
+    if (url.origin === scope.origin && url.pathname.startsWith(scope.pathname)) return url.href;
+    if (url.origin === 'https://liwpqggtvstqwxobhsfs.supabase.co' && url.pathname === '/functions/v1/notification-redirect') return url.href;
+  } catch (_) {}
+  return base;
+}
 self.addEventListener('push', function(event){
   var data = {};
   try { data = event.data ? event.data.json() : {}; }
@@ -17,12 +28,12 @@ self.addEventListener('push', function(event){
 
 self.addEventListener('notificationclick', function(event){
   event.notification.close();
-  var url = (event.notification.data && event.notification.data.url) || 'https://atif-alamodi.github.io/d-ploy-camp/';
+  var url = safeNotificationDestination(event.notification.data?.url);
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function(list){
       for (var i = 0; i < list.length; i++) {
         var c = list[i];
-        if (c.url.indexOf('/d-ploy-camp/') >= 0 && 'focus' in c) {
+        if (c.url.startsWith(self.registration.scope) && 'focus' in c) {
           if ('navigate' in c) { try { c.navigate(url); } catch (e) {} }
           return c.focus();
         }
