@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>رفع ملفات PDF إلى D-Ploy Camp</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; connect-src 'self' https://liwpqggtvstqwxobhsfs.supabase.co; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; upgrade-insecure-requests">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>body{font-family:system-ui,Tahoma,sans-serif;max-width:850px;margin:35px auto;padding:20px;background:#faf6f1;color:#28212b}main{background:white;border:1px solid #e7ded4;border-radius:16px;padding:25px}h1{font-size:24px}p{line-height:1.9}input,button{padding:13px;border-radius:8px;margin:9px 0}button{background:#e85a2c;color:white;border:0;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}li{padding:7px}#status{white-space:pre-wrap;background:#f5f3f0;border-radius:8px;padding:15px;line-height:1.9}a{color:#c34d29}</style></head>
 <body><main><h1>رفع ملفات PDF الاثني عشر إلى مهام المنصة</h1>
@@ -29,10 +31,19 @@ NLP02:'86db8690-7b19-49bd-9e27-c846b54c961c',
 NLP03:'528ebe05-d51c-49d1-841e-db2cf10231d2'};
 const status=document.querySelector('#status'),details=document.querySelector('#details'),button=document.querySelector('#go');
 function log(t){const li=document.createElement('li');li.textContent=t;details.appendChild(li);}
+function readPDFBounded(entry,limit){return new Promise((resolve,reject)=>{
+  const chunks=[];let size=0,finished=false;
+  const stream=entry.internalStream('uint8array');
+  stream.on('data',chunk=>{if(finished)return;size+=chunk.length;if(size>limit){finished=true;stream.pause();reject(Error('حجم PDF يتجاوز الحد المسموح'));return;}chunks.push(chunk);});
+  stream.on('error',error=>{if(!finished){finished=true;reject(error);}});
+  stream.on('end',()=>{if(finished)return;finished=true;const result=new Uint8Array(size);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.length;}resolve(result);});
+  stream.resume();
+});}
 button.onclick=async()=>{
-button.disabled=true;details.replaceChildren();let ok=0;
+button.disabled=true;details.replaceChildren();let ok=0,totalExtracted=0;
 try{
 const f=document.querySelector('#zip').files[0];if(!f||!f.name.toLowerCase().endsWith('.zip'))throw Error('اختر ملف ZIP الخاص بملفات PDF.');
+if(f.size>25*1024*1024)throw Error('الحد الأقصى للأرشيف 25 MB.');
 const {data:{user},error:authError}=await client.auth.getUser();if(authError||!user)throw Error('سجّل الدخول إلى المنصة أولًا من الصفحة الرئيسية ثم افتح هذه الصفحة مجددًا.');
 const archive=await JSZip.loadAsync(f);const entries=Object.values(archive.files).filter(e=>!e.dir&&/\.pdf$/i.test(e.name));
 if(entries.length!==12)throw Error('يجب أن يحتوي الأرشيف على 12 ملف PDF بالضبط. العدد المكتشف: '+entries.length);
@@ -41,7 +52,7 @@ for(const e of entries){const name=e.name.split('/').pop();const code=name.match
 status.textContent='جارٍ رفع 12 ملف PDF إلى Supabase وربطها بالمهام...';
 for(const item of items){
 try{
-const data=await item.e.async('uint8array');if(data[0]!==37||data[1]!==80||data[2]!==68||data[3]!==70)throw Error('محتوى الملف ليس PDF');
+const data=await readPDFBounded(item.e, Math.min(20*1024*1024,100*1024*1024-totalExtracted));totalExtracted+=data.length;if(data[0]!==37||data[1]!==80||data[2]!==68||data[3]!==70)throw Error('محتوى الملف ليس PDF');
 const safe=item.code+'.pdf',path=project+'/mini-projects-pdf/'+item.id+'/'+safe;
 const blob=new Blob([data],{type:'application/pdf'});
 const {error:up}=await client.storage.from('project-files').upload(path,blob,{contentType:'application/pdf',upsert:true});if(up)throw up;
